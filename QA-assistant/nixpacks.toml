@@ -1,0 +1,4 @@
+# 強制以 Python 建置：本專案根目錄有 package.json（僅供 Playwright E2E 本地測試用），
+# 會讓 Nixpacks 誤判為 Node 專案而未安裝 Python/uvicorn，導致部署後 healthcheck 失敗。
+# 指定 providers 確保只走 Python（pip install -r requirements.txt），uvicorn 才會存在。
+providers = ["python"]
