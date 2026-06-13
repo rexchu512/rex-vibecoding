@@ -1,0 +1,12 @@
+_pptx_extract/
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+node_modules/
+qa.db
+/test-results/
+/playwright-report/
+.playwright/
+data/_raw/

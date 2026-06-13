@@ -1,0 +1,29 @@
+{
+  "name": "qa-assistant",
+  "version": "1.0.0",
+  "description": "歡迎！這是工作坊的**起始 repo**。它能跑起來，但「什麼都還不會」——\r 你的任務是用 AI 工具鏈把下面的 **6 個缺口**補完，最後部署上 Railway，\r 並用提案模板把你做的東西「提案」出來。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:e2e": "playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/albertpeng678/QA-assistant.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/albertpeng678/QA-assistant/issues"
+  },
+  "homepage": "https://github.com/albertpeng678/QA-assistant#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.60.0"
+  }
+}

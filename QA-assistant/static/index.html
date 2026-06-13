@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>法規 RAG 問答 — 條文檢索助理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600;700;900&family=Noto+Sans+TC:wght@400;500;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink:    '#1c1714',
+            paper:  '#f4ede0',
+            cream:  '#fbf6ec',
+            brass:  '#9a6b2f',
+            amber2: '#c08a3e',
+            seal:   '#a23b2c',
+            sage:   '#4a5d4e',
+            muted:  '#6f6457',
+          },
+          fontFamily: {
+            serif:  ['"Noto Serif TC"', 'Fraunces', 'serif'],
+            sans:   ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+            display:['Fraunces', '"Noto Serif TC"', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: light; }
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: #f4ede0;
+      background-image:
+        radial-gradient(900px 500px at 12% -8%, rgba(192,138,62,0.16), transparent 60%),
+        radial-gradient(800px 600px at 105% 10%, rgba(74,93,78,0.12), transparent 55%);
+      background-attachment: fixed;
+    }
+    /* Paper grain overlay */
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      opacity: 0.5; mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+    }
+    .vrule { background-image: repeating-linear-gradient(to bottom, rgba(154,107,47,0.32) 0 6px, transparent 6px 14px); }
+
+    @keyframes riseIn { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform:none; } }
+    @keyframes seal   { from { opacity:0; transform: scale(.6) rotate(-12deg);} to {opacity:1; transform:none;} }
+    @keyframes dots   { 0%,80%,100%{opacity:.25; transform:translateY(0);} 40%{opacity:1; transform:translateY(-3px);} }
+    .rise { animation: riseIn .5s cubic-bezier(.2,.8,.2,1) both; }
+    .seal-in { animation: seal .5s cubic-bezier(.2,1.1,.3,1) both; }
+    .dot { animation: dots 1.1s infinite ease-in-out; }
+    .dot:nth-child(2){ animation-delay:.15s; } .dot:nth-child(3){ animation-delay:.3s; }
+
+    .btn-send { transition: transform .12s ease, box-shadow .2s ease, background .2s ease; }
+    .btn-send:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 10px 24px -10px rgba(154,107,47,.7); }
+    .btn-send:not(:disabled):active { transform: translateY(0); }
+
+    .src-card { transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
+    .src-card:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -16px rgba(28,23,20,.5); border-color: rgba(154,107,47,.55); }
+
+    .fb-btn { transition: transform .12s ease, background .2s ease, color .2s ease, border-color .2s ease; }
+    .fb-btn:not([disabled]):hover { transform: translateY(-1px); }
+    .fb-btn.is-selected { background: #1c1714; color: #fbf6ec; border-color:#1c1714; }
+    .fb-btn[data-rating="up"].is-selected   { background:#4a5d4e; border-color:#4a5d4e; }
+    .fb-btn[data-rating="down"].is-selected  { background:#a23b2c; border-color:#a23b2c; }
+
+    .field:focus-within { box-shadow: 0 0 0 3px rgba(192,138,62,.28); border-color:#9a6b2f; }
+    ::selection { background: rgba(192,138,62,.32); }
+    .log-scroll::-webkit-scrollbar { width: 9px; }
+    .log-scroll::-webkit-scrollbar-thumb { background: rgba(154,107,47,.35); border-radius: 9px; }
+  </style>
+</head>
+<body class="font-sans text-ink antialiased min-h-screen flex flex-col">
+  <div class="relative z-10 flex-1 flex flex-col">
+
+    <!-- Header -->
+    <header class="border-b border-ink/10">
+      <div class="max-w-3xl mx-auto px-5 sm:px-8 pt-8 pb-6">
+        <div class="flex items-start gap-4">
+          <div class="seal-in shrink-0 mt-1 h-12 w-12 rounded-md bg-ink text-cream grid place-content-center font-serif text-2xl font-black shadow-[0_6px_18px_-8px_rgba(28,23,20,.6)] -rotate-3">
+            法
+          </div>
+          <div class="min-w-0">
+            <p class="rise text-[11px] tracking-[0.32em] uppercase text-brass font-semibold" style="animation-delay:.05s">Regulation Retrieval · 條文檢索</p>
+            <h1 class="rise font-serif text-3xl sm:text-4xl font-black leading-tight mt-1" style="animation-delay:.12s">
+              法規 RAG 問答
+            </h1>
+            <p class="rise text-sm text-muted mt-2 max-w-xl leading-relaxed" style="animation-delay:.2s">
+              以託管式檢索引擎查找法規語料，回答附上來源條文檔案。請以完整句子描述你的法律問題。
+            </p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Conversation -->
+    <main class="flex-1 w-full">
+      <div class="max-w-3xl mx-auto px-5 sm:px-8 py-6 sm:py-8">
+
+        <!-- Empty state -->
+        <div id="empty" class="rise text-center py-12 sm:py-16" style="animation-delay:.28s">
+          <div class="mx-auto h-14 w-14 rounded-full border border-brass/40 grid place-content-center text-brass font-serif text-2xl mb-5">§</div>
+          <h2 class="font-serif text-xl font-bold text-ink/90">開始你的第一個提問</h2>
+          <p class="text-sm text-muted mt-2 max-w-sm mx-auto leading-relaxed">輸入問題後按 Enter 或點「送出」。例如：「個人資料外洩時，企業有哪些通報義務？」</p>
+          <div class="mt-6 flex flex-wrap justify-center gap-2">
+            <button class="chip text-xs px-3 py-1.5 rounded-full border border-ink/15 bg-cream/60 hover:border-brass/50 hover:text-brass transition">勞動契約終止的預告期間？</button>
+            <button class="chip text-xs px-3 py-1.5 rounded-full border border-ink/15 bg-cream/60 hover:border-brass/50 hover:text-brass transition">公司負責人的法定責任？</button>
+            <button class="chip text-xs px-3 py-1.5 rounded-full border border-ink/15 bg-cream/60 hover:border-brass/50 hover:text-brass transition">消費爭議的申訴流程？</button>
+          </div>
+        </div>
+
+        <div id="log" class="log-scroll space-y-7"></div>
+      </div>
+    </main>
+
+    <!-- Composer -->
+    <footer class="sticky bottom-0 z-20 border-t border-ink/10 bg-paper/85 backdrop-blur-md">
+      <div class="max-w-3xl mx-auto px-5 sm:px-8 py-4">
+        <form id="ask-form" class="flex items-end gap-3">
+          <div class="field flex-1 flex items-center rounded-xl border border-ink/15 bg-cream px-4 py-2.5 transition">
+            <span class="font-serif text-brass text-lg mr-3 select-none">問</span>
+            <textarea
+              id="question" rows="1" autocomplete="off"
+              class="flex-1 resize-none bg-transparent outline-none text-[15px] leading-6 placeholder:text-muted/70 max-h-40"
+              placeholder="輸入你的法規問題…"></textarea>
+          </div>
+          <button id="submit" type="submit"
+            class="btn-send shrink-0 inline-flex items-center gap-2 rounded-xl bg-brass text-cream font-semibold px-5 py-3 shadow-[0_8px_20px_-12px_rgba(154,107,47,.9)] disabled:opacity-50 disabled:cursor-not-allowed">
+            <span id="submit-label">送出</span>
+            <span id="submit-spinner" class="hidden h-4 w-4 rounded-full border-2 border-cream/40 border-t-cream animate-spin"></span>
+          </button>
+        </form>
+        <p class="mt-2 text-[11px] text-muted/80 px-1">Enter 送出 · Shift + Enter 換行 · 回答僅供參考，不構成法律意見</p>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Templates -->
+  <template id="tpl-user">
+    <div class="rise flex justify-end">
+      <div class="max-w-[85%]">
+        <div class="text-[11px] text-muted/80 text-right mb-1 mr-1 tracking-wide">你的提問</div>
+        <div class="user-text rounded-2xl rounded-tr-md bg-ink text-cream px-4 py-3 text-[15px] leading-7 shadow-[0_8px_22px_-16px_rgba(28,23,20,.8)] whitespace-pre-wrap break-words"></div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-assistant">
+    <div class="rise">
+      <div class="flex items-start gap-3">
+        <div class="shrink-0 mt-1 h-9 w-9 rounded-md bg-cream border border-brass/40 grid place-content-center font-serif text-brass font-bold">釋</div>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11px] text-brass font-semibold tracking-[0.18em] uppercase mb-1.5">條文檢索回覆</div>
+          <div class="relative rounded-2xl rounded-tl-md bg-cream border border-ink/10 shadow-[0_12px_30px_-22px_rgba(28,23,20,.7)] overflow-hidden">
+            <div class="vrule absolute left-0 top-0 bottom-0 w-[3px]"></div>
+            <div class="pl-5 pr-4 py-4">
+              <div data-testid="answer" class="answer-text font-serif text-[15.5px] leading-8 text-ink/90 whitespace-pre-wrap break-words"></div>
+
+              <!-- Sources -->
+              <div class="sources mt-4 hidden">
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="h-px flex-1 bg-ink/10"></span>
+                  <span class="text-[11px] tracking-[0.24em] uppercase text-muted font-semibold">來源</span>
+                  <span class="h-px flex-1 bg-ink/10"></span>
+                </div>
+                <div class="sources-list flex flex-wrap gap-2"></div>
+              </div>
+
+              <!-- Feedback -->
+              <div class="mt-4 pt-3 border-t border-ink/10 flex items-center gap-2 flex-wrap">
+                <span class="text-[12px] text-muted mr-1">這個回答有幫助嗎？</span>
+                <button data-testid="thumb-up" data-rating="up" type="button"
+                  class="fb-btn inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-paper px-3 py-1.5 text-[13px] font-medium">
+                  <span aria-hidden="true">👍</span><span>有幫助</span>
+                </button>
+                <button data-testid="thumb-down" data-rating="down" type="button"
+                  class="fb-btn inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-paper px-3 py-1.5 text-[13px] font-medium">
+                  <span aria-hidden="true">👎</span><span>需改進</span>
+                </button>
+                <span class="fb-confirm hidden items-center gap-1 text-[12px] text-sage font-semibold ml-1">
+                  <span aria-hidden="true">✓</span> 已送出回饋
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const form     = document.getElementById('ask-form');
+    const input    = document.getElementById('question');
+    const submitBtn= document.getElementById('submit');
+    const spinner  = document.getElementById('submit-spinner');
+    const label    = document.getElementById('submit-label');
+    const log      = document.getElementById('log');
+    const empty    = document.getElementById('empty');
+
+    const esc = (s) => String(s ?? '');
+
+    // Auto-grow textarea
+    function autoGrow() {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    }
+    input.addEventListener('input', autoGrow);
+
+    // Enter submits, Shift+Enter newline
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    // Example chips
+    document.querySelectorAll('.chip').forEach((c) => {
+      c.addEventListener('click', () => {
+        input.value = c.textContent.trim();
+        autoGrow();
+        input.focus();
+      });
+    });
+
+    function setLoading(on) {
+      submitBtn.disabled = on;
+      input.disabled = on;
+      spinner.classList.toggle('hidden', !on);
+      label.textContent = on ? '檢索中' : '送出';
+    }
+
+    function scrollToBottom() {
+      requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+    }
+
+    function addUser(text) {
+      const node = document.getElementById('tpl-user').content.cloneNode(true);
+      node.querySelector('.user-text').textContent = text;
+      log.appendChild(node);
+    }
+
+    function addThinking() {
+      const wrap = document.createElement('div');
+      wrap.className = 'rise flex items-center gap-3 text-muted';
+      wrap.innerHTML =
+        '<div class="shrink-0 h-9 w-9 rounded-md bg-cream border border-brass/40 grid place-content-center font-serif text-brass font-bold">釋</div>' +
+        '<div class="flex items-center gap-1.5 rounded-2xl rounded-tl-md bg-cream border border-ink/10 px-4 py-3">' +
+          '<span class="dot h-2 w-2 rounded-full bg-brass"></span>' +
+          '<span class="dot h-2 w-2 rounded-full bg-brass"></span>' +
+          '<span class="dot h-2 w-2 rounded-full bg-brass"></span>' +
+        '</div>';
+      log.appendChild(wrap);
+      return wrap;
+    }
+
+    function addError(message) {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-testid', 'error');
+      wrap.setAttribute('role', 'alert');
+      wrap.className = 'rise rounded-xl border border-seal/40 bg-seal/5 px-4 py-3 flex items-start gap-3';
+      const safe = document.createElement('span');
+      safe.className = 'text-[14px] text-seal leading-6';
+      safe.textContent = message;
+      wrap.innerHTML = '<span class="shrink-0 mt-0.5 text-seal" aria-hidden="true">⚠</span>';
+      wrap.appendChild(safe);
+      log.appendChild(wrap);
+    }
+
+    function renderAnswer({ answer, citations, id }) {
+      const node = document.getElementById('tpl-assistant').content.cloneNode(true);
+      node.querySelector('[data-testid="answer"]').textContent = esc(answer) || '（沒有產生回答內容）';
+
+      const list = Array.isArray(citations) ? citations : [];
+      if (list.length) {
+        const box  = node.querySelector('.sources');
+        const slot = node.querySelector('.sources-list');
+        box.classList.remove('hidden');
+        list.forEach((name) => {
+          const card = document.createElement('div');
+          card.setAttribute('data-testid', 'source');
+          card.className = 'src-card group inline-flex items-center gap-2 rounded-lg border border-ink/15 bg-paper px-3 py-2 max-w-full';
+          const icon = document.createElement('span');
+          icon.className = 'shrink-0 text-brass font-serif text-sm';
+          icon.setAttribute('aria-hidden', 'true');
+          icon.textContent = '§';
+          const fn = document.createElement('span');
+          fn.className = 'source-name text-[12.5px] text-ink/80 truncate';
+          fn.title = esc(name);
+          fn.textContent = esc(name);
+          card.appendChild(icon); card.appendChild(fn);
+          slot.appendChild(card);
+        });
+      }
+
+      // Wire feedback
+      const root    = node.querySelector('.fb-confirm').closest('.flex');
+      const upBtn   = node.querySelector('[data-testid="thumb-up"]');
+      const downBtn = node.querySelector('[data-testid="thumb-down"]');
+      const confirm = node.querySelector('.fb-confirm');
+
+      async function sendFeedback(rating, btn) {
+        if (root.dataset.sent) return;
+        try {
+          const r = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qa_id: id, rating, comment: null }),
+          });
+          if (!r.ok) throw new Error('feedback failed: ' + r.status);
+          root.dataset.sent = '1';
+          btn.classList.add('is-selected');
+          [upBtn, downBtn].forEach((b) => (b.disabled = true));
+          confirm.classList.remove('hidden');
+          confirm.classList.add('inline-flex');
+        } catch (err) {
+          confirm.textContent = '回饋送出失敗，請稍後再試';
+          confirm.classList.remove('hidden', 'text-sage');
+          confirm.classList.add('inline-flex', 'text-seal');
+        }
+      }
+
+      // Only attach feedback when we have a valid id from the backend
+      if (typeof id === 'number') {
+        upBtn.addEventListener('click', () => sendFeedback('up', upBtn));
+        downBtn.addEventListener('click', () => sendFeedback('down', downBtn));
+      } else {
+        [upBtn, downBtn].forEach((b) => (b.disabled = true));
+      }
+
+      log.appendChild(node);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) { input.focus(); return; }
+
+      if (empty) empty.remove();
+
+      addUser(q);
+      input.value = '';
+      autoGrow();
+      setLoading(true);
+      scrollToBottom();
+
+      const thinking = addThinking();
+      scrollToBottom();
+
+      try {
+        const r = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q }),
+        });
+
+        thinking.remove();
+
+        if (!r.ok) {
+          let detail = '';
+          try { const j = await r.json(); detail = j.detail ? '：' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''; } catch (_) {}
+          addError(`抱歉，無法取得回答（錯誤碼 ${r.status}）${detail}。請稍後再試或調整你的問題。`);
+          return;
+        }
+
+        const data = await r.json();
+        renderAnswer(data);
+      } catch (err) {
+        thinking.remove();
+        addError('連線發生問題，無法送出你的問題。請檢查網路後再試一次。');
+      } finally {
+        setLoading(false);
+        input.focus();
+        scrollToBottom();
+      }
+    });
+
+    input.focus();
+  </script>
+</body>
+</html>

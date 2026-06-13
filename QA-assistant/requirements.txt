@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+openai>=1.68.0,<2
+pytest==8.3.4
+httpx==0.28.1
+
+# 持久化（問答紀錄 + 使用者回饋，存 Railway Postgres；測試用 SQLite）
+SQLAlchemy>=2.0.0
+psycopg[binary]>=3.1.0
+
+# 線上錯誤監控（DSN 走環境變數，未設則不啟用）
+sentry-sdk[fastapi]>=2.0.0
